@@ -1,0 +1,221 @@
+<?php
+require_once 'api/filter_schedule.php';
+
+// Собираем уникальные значения для селектов прямо из XML
+$disciplines = [];
+$days = [];
+$formats = [];
+
+$xmlPath = __DIR__ . '/data/schedule.xml';
+if (file_exists($xmlPath)) {
+    $xml = simplexml_load_file($xmlPath);
+    if ($xml && isset($xml->tournament)) {
+        foreach ($xml->tournament as $t) {
+            $disciplines[(string)$t->discipline] = true;
+            $days[(string)$t->day] = true;
+            $formats[(string)$t->format] = true;
+        }
+    }
+}
+
+$initialScheduleHtml = renderScheduleHtml();
+
+$pageTitle = 'Расписание турниров — CyberArena';
+require_once 'includes/header.php';
+?>
+
+<section class="py-5">
+    <div class="container">
+        <h1 class="section-title mb-4">
+            РАСПИСАНИЕ ТУРНИРОВ И<br>МЕРОПРИЯТИЙ
+        </h1>
+
+        <!-- Панель фильтров -->
+        <div class="cyber-card p-4 mb-4">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-3">
+                    <label for="filterDiscipline" class="form-label cyber-label">Дисциплина</label>
+                    <select id="filterDiscipline" class="form-select cyber-input">
+                        <option value="">Все дисциплины</option>
+                        <?php foreach (array_keys($disciplines) as $d): ?>
+                            <option value="<?= htmlspecialchars($d) ?>"><?= htmlspecialchars($d) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="filterDay" class="form-label cyber-label">День недели</label>
+                    <select id="filterDay" class="form-select cyber-input">
+                        <option value="">Любой день</option>
+                        <?php foreach (array_keys($days) as $day): ?>
+                            <option value="<?= htmlspecialchars($day) ?>"><?= htmlspecialchars($day) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="filterFormat" class="form-label cyber-label">Формат</label>
+                    <select id="filterFormat" class="form-select cyber-input">
+                        <option value="">Все форматы</option>
+                        <?php foreach (array_keys($formats) as $f): ?>
+                            <option value="<?= htmlspecialchars($f) ?>"><?= htmlspecialchars($f) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <button type="button" id="resetFilters" class="btn btn-cyber-outline w-100 py-2">
+                        Сброс фильтров
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Список турниров (сюда подгружается результат XSLT) -->
+        <div id="scheduleContainer" class="mb-5">
+            <?= $initialScheduleHtml ?>
+        </div>
+
+        <!-- Правила участия -->
+        <div class="cyber-card p-4 p-md-5">
+            <h2 class="h4 fw-bold text-center mb-4">Правила участия</h2>
+            <div class="row g-4 text-secondary small mb-4">
+                <div class="col-md-6">
+                    <ul class="mb-0 d-flex flex-column gap-2">
+                        <li><strong class="text-white">Явка и чек-ин:</strong> прибыть в клуб необходимо минимум за 30 минут до начала турнира для подтверждения состава.</li>
+                        <li><strong class="text-white">Девайсы:</strong> разрешается использовать собственные мышь, клавиатуру, коврик и наушники.</li>
+                    </ul>
+                </div>
+                <div class="col-md-6">
+                    <ul class="mb-0 d-flex flex-column gap-2">
+                        <li><strong class="text-white">Честная игра:</strong> любые читы, макросы и сторонний софт ведут к мгновенной дисквалификации и бану в клубе.</li>
+                        <li><strong class="text-white">Выплата призовых:</strong> призовой фонд распределяется сразу после финала на баланс клуба или по реквизитам капитана.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="text-center">
+                <button type="button" class="btn btn-link text-decoration-none p-0 fw-semibold"
+                        style="color: var(--accent);"
+                        data-bs-toggle="modal" data-bs-target="#rulesModal">
+                    Полный регламент турниров
+                </button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Модалка записи на турнир -->
+<div class="modal fade" id="tournamentRegModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content cyber-card border-secondary">
+            <div class="modal-header border-bottom border-secondary border-opacity-25">
+                <h5 class="modal-title fw-bold">Запись на турнир</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-secondary mb-3">
+                    Турнир: <strong class="text-white" id="modalTourTitle"></strong><br>
+                    Дата: <span class="text-white" id="modalTourDate"></span>
+                </p>
+                <div id="tourRegSuccess" class="alert alert-success py-2 px-3 small d-none">
+                    Заявка принята! Ждём тебя в клубе за 30 минут до старта.
+                </div>
+                <form id="tourRegForm">
+                    <div class="mb-3">
+                        <label class="form-label cyber-label">Никнейм / Название команды</label>
+                        <input type="text" class="form-control cyber-input" value="<?= htmlspecialchars($_SESSION['login'] ?? '') ?>" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label cyber-label">Контакт (Telegram или телефон)</label>
+                        <input type="text" class="form-control cyber-input" placeholder="@username или +7..." required>
+                    </div>
+                    <button type="submit" class="btn btn-cyber w-100 py-2">Подтвердить участие</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Модалка полного регламента -->
+<div class="modal fade" id="rulesModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content cyber-card border-secondary">
+            <div class="modal-header border-bottom border-secondary border-opacity-25">
+                <h5 class="modal-title fw-bold">Регламент турниров CyberArena</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+            </div>
+            <div class="modal-body small text-secondary d-flex flex-column gap-2">
+                <p><strong class="text-white">1. Правило киберспортивного клуба</strong> Не упоминать о киберспортивном клубе</p>
+                <p><strong class="text-white">2. Правило киберспортивного клуба</strong> Не упоминать нигде о киберспортивном клубе</p>
+                <p><strong class="text-white">3. Возрастные ограничения:</strong> к участию допускаются игроки от 14 лет (для ночных турниров — строго 18+ при предъявлении паспорта).</p>
+                <p><strong class="text-white">4. Опоздания:</strong> техническое поражение засчитывается, если игрок или команда не готовы к старту спустя 15 минут после объявления матча.</p>
+                <p><strong class="text-white">5. Поведение:</strong> оскорбления соперников, судей и порча имущества клуба караются дисквалификацией без возврата взноса.</p>
+                <p class="mb-0"><strong class="text-white">6. Спорные ситуации:</strong> финальное решение по паузам, переигровкам и багам принимает главный судья турнира.</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const fDiscipline = document.getElementById('filterDiscipline');
+    const fDay        = document.getElementById('filterDay');
+    const fFormat     = document.getElementById('filterFormat');
+    const resetBtn    = document.getElementById('resetFilters');
+    const container   = document.getElementById('scheduleContainer');
+
+    function loadSchedule() {
+        const params = new URLSearchParams({
+            discipline: fDiscipline.value,
+            day: fDay.value,
+            format: fFormat.value
+        });
+
+        fetch('api/filter_schedule.php?' + params.toString())
+            .then(res => res.text())
+            .then(html => {
+                container.innerHTML = html;
+            })
+            .catch(() => {
+                container.innerHTML = '<div class="alert alert-danger small">Ошибка загрузки расписания.</div>';
+            });
+    }
+
+    fDiscipline.addEventListener('change', loadSchedule);
+    fDay.addEventListener('change', loadSchedule);
+    fFormat.addEventListener('change', loadSchedule);
+
+    resetBtn.addEventListener('click', () => {
+        fDiscipline.value = '';
+        fDay.value = '';
+        fFormat.value = '';
+        loadSchedule();
+    });
+
+    // Делегирование клика по кнопке "Участвовать" (работает и после AJAX-обновления)
+    const regModalEl = document.getElementById('tournamentRegModal');
+    const regModal = new bootstrap.Modal(regModalEl);
+    const regForm = document.getElementById('tourRegForm');
+    const regSuccess = document.getElementById('tourRegSuccess');
+
+    container.addEventListener('click', (e) => {
+        const btn = e.target.closest('.js-register-tournament');
+        if (!btn) return;
+
+        document.getElementById('modalTourTitle').textContent = `${btn.dataset.title} (${btn.dataset.discipline})`;
+        document.getElementById('modalTourDate').textContent = btn.dataset.date;
+        regSuccess.classList.add('d-none');
+        regForm.classList.remove('d-none');
+        regModal.show();
+    });
+
+    regForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        regForm.classList.add('d-none');
+        regSuccess.classList.remove('d-none');
+    });
+});
+</script>
+
+<?php require_once 'includes/footer.php'; ?>

@@ -1,5 +1,5 @@
 <?php
-//require_once 'config/db.php';
+require_once 'config/db.php';
 
 $pageTitle = 'CyberArena — Киберспортивное пространство 24/7';
 $pageDescription = 'Игровой компьютерный клуб в Тюмени: RTX 5060–5070Ti, мониторы до 360 Гц, онлайн-бронирование мест и турниры.';

@@ -6,7 +6,7 @@
             <!-- Левая колонка: лого + слоган -->
             <div class="col-md-4">
                 <a href="index.php" class="d-inline-block mb-3">
-                    <img src="assets/img/logo.png" alt="CyberArena" height="36">
+                    <img src="assets/img/logo.png" alt="CyberArena" height="auto" width="auto">
                 </a>
                 <p class="footer-slogan mb-0">
                     КРУГЛОСУТОЧНЫЙ<br>

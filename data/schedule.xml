@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schedule>
+    <tournament id="1">
+        <date>25.11.2026</date>
+        <time>18:00</time>
+        <day>Среда</day>
+        <discipline>CS2</discipline>
+        <title>CyberArena Winter Cup</title>
+        <format>5x5</format>
+        <entry_fee>500 ₽</entry_fee>
+        <prize>25 000 ₽</prize>
+        <status>Открыта</status>
+    </tournament>
+    <tournament id="2">
+        <date>27.11.2026</date>
+        <time>19:00</time>
+        <day>Пятница</day>
+        <discipline>Dota 2</discipline>
+        <title>Tyumen Battle Mix</title>
+        <format>5x5</format>
+        <entry_fee>400 ₽</entry_fee>
+        <prize>20 000 ₽</prize>
+        <status>Открыта</status>
+    </tournament>
+    <tournament id="3">
+        <date>30.11.2026</date>
+        <time>16:00</time>
+        <day>Понедельник</day>
+        <discipline>PUBG</discipline>
+        <title>Solo Survival Night</title>
+        <format>1x1</format>
+        <entry_fee>300 ₽</entry_fee>
+        <prize>10 000 ₽</prize>
+        <status>Открыта</status>
+    </tournament>
+    <tournament id="4">
+        <date>03.12.2026</date>
+        <time>18:30</time>
+        <day>Четверг</day>
+        <discipline>VALORANT</discipline>
+        <title>Radiant Clash</title>
+        <format>5x5</format>
+        <entry_fee>500 ₽</entry_fee>
+        <prize>30 000 ₽</prize>
+        <status>Скоро</status>
+    </tournament>
+    <tournament id="5">
+        <date>09.12.2026</date>
+        <time>17:00</time>
+        <day>Среда</day>
+        <discipline>Farming Simulator 25</discipline>
+        <title>Harvest Championship</title>
+        <format>3x3</format>
+        <entry_fee>Бесплатно</entry_fee>
+        <prize>5 000 ₽</prize>
+        <status>Открыта</status>
+    </tournament>
+</schedule>
