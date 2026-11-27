@@ -84,12 +84,12 @@ function formatBookingTime($date, $startTime, $hours) {
 }
 
 function formatStatus($status) {
-    return match ($status) {
-        'active'    => 'Идет сеанс',
+    $map = [
+        'active' => 'Идёт сеанс',
         'completed' => 'Завершен',
-        'canceled'  => 'Отменен',
-        default     => $status,
-    };
+        'canceled' => 'Отменем'
+    ];
+    return $map[$status] ?? $status;
 }
 
 $pageTitle = 'Личный кабинет — CyberArena';

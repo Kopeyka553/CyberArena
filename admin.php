@@ -169,12 +169,12 @@ function adminBookingTime($date, $startTime, $hours) {
 }
 
 function adminBookingStatus($status) {
-    return match ($status) {
-        'active'    => 'Активна',
+    $map = [
+        'active' => 'Активна',
         'completed' => 'Завершена',
-        'canceled'  => 'Отменена',
-        default     => $status,
-    };
+        'canceled' => 'Отменена'
+    ];
+    return $map[$status] ?? $status;
 }
 
 $pageTitle = 'Панель администратора — CyberArena';

@@ -20,6 +20,10 @@ h1, h2, h3, h4, .section-title, .btn-cyber {
     font-family: 'Montserrat', sans-serif;
 }
 
+li{
+    list-style: none;
+}
+
 /* Шапка */
 .site-header {
     background-color: rgba(22, 24, 32, 0.95);
@@ -77,8 +81,8 @@ h1, h2, h3, h4, .section-title, .btn-cyber {
     min-height: 480px;
     padding: 80px 0;
     background:
-        linear-gradient(90deg, #0e0f14 0%, rgba(14, 15, 20, 0.88) 52%, rgba(14, 15, 20, 0.35) 100%),
-        url('../img/hero-bg.png') right center / cover no-repeat;
+        radial-gradient(circle at 60% , transparent 0%, #0e0f14 40%, #0e0f14 100%),
+        url('../img/hero-bg.png') right 35% center / contain no-repeat;
     border-bottom: 1px solid var(--border-subtle);
 }
 
