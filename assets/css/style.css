@@ -223,8 +223,16 @@ li{
     text-decoration: none;
 }
 
-.social-vk { background-color: #2787f5; }
-.social-tg { background-color: #2aabee; }
+.social-vk img{
+    width: 34px;
+    height: 34px;
+}
+
+.social-tg img{
+    width: 34px;
+    height: 34px;
+}
+
 
 /* Личный кабинет */
 .profile-avatar {

@@ -40,8 +40,8 @@ require_once 'includes/header.php';
                     </div>
 
                     <div class="d-flex gap-2">
-                        <a href="#" class="social-icon social-vk" aria-label="VK">VK</a>
-                        <a href="#" class="social-icon social-tg" aria-label="Telegram">TG</a>
+                        <a href="#" class="social-icon social-vk" aria-label="VK"><img src="assets/img/vk.png" alt=""></a>
+                        <a href="#" class="social-icon social-tg" aria-label="Telegram"><img src="assets/img/tg.png" alt=""></a>
                     </div>
                 </div>
             </div>
