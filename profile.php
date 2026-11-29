@@ -87,7 +87,7 @@ function formatStatus($status) {
     $map = [
         'active' => 'Идёт сеанс',
         'completed' => 'Завершен',
-        'canceled' => 'Отменем'
+        'canceled' => 'Отменен'
     ];
     return $map[$status] ?? $status;
 }
