@@ -157,15 +157,15 @@ require_once 'includes/header.php';
                         <div class="mb-3">
                             <label for="login" class="form-label cyber-label">Логин</label>
                             <input type="text" id="login" class="form-control cyber-input"
-                                   value="<?= htmlspecialchars($user['login'] ?? '') ?>"
-                                   placeholder="Войдите в аккаунт" readonly>
+                                    value="<?= htmlspecialchars($user['login'] ?? '') ?>"
+                                    placeholder="Войдите в аккаунт" readonly>
                         </div>
 
                         <div class="mb-3">
                             <label for="phone" class="form-label cyber-label">Телефон</label>
                             <input type="text" id="phone" class="form-control cyber-input"
-                                   value="<?= htmlspecialchars($user['phone'] ?? '') ?>"
-                                   placeholder="+7 999 000 00 00" readonly>
+                                    value="<?= htmlspecialchars($user['phone'] ?? '') ?>"
+                                    placeholder="+7 999 000 00 00" readonly>
                         </div>
 
                         <div class="row g-3 mb-3">
@@ -184,7 +184,7 @@ require_once 'includes/header.php';
                             <div class="col-5">
                                 <label for="hours" class="form-label cyber-label">Кол-во часов</label>
                                 <input type="number" id="hours" name="hours" class="form-control cyber-input"
-                                       min="1" max="12" value="<?= $hours ?>" required>
+                                        min="1" max="12" value="<?= $hours ?>" required>
                             </div>
                         </div>
 
@@ -192,12 +192,12 @@ require_once 'includes/header.php';
                             <div class="col-7">
                                 <label for="booking_date" class="form-label cyber-label">Дата</label>
                                 <input type="date" id="booking_date" name="booking_date" class="form-control cyber-input"
-                                       value="<?= htmlspecialchars($bookingDate) ?>" min="<?= date('Y-m-d') ?>" required>
+                                        value="<?= htmlspecialchars($bookingDate) ?>" min="<?= date('Y-m-d') ?>" required>
                             </div>
                             <div class="col-5">
                                 <label for="start_time" class="form-label cyber-label">Начало</label>
                                 <input type="time" id="start_time" name="start_time" class="form-control cyber-input"
-                                       value="<?= htmlspecialchars($startTime) ?>" required>
+                                        value="<?= htmlspecialchars($startTime) ?>" required>
                             </div>
                         </div>
 
@@ -233,7 +233,7 @@ require_once 'includes/header.php';
                         <div class="pc-map-wrapper p-4">
                             <?php if ($pcCount === 0): ?>
                                 <p class="text-center text-secondary mb-0">
-                                    Зоны не найдены. Добавьте записи в таблицу <code>zones</code> в phpMyAdmin.
+                                    Зоны не найдены.
                                 </p>
                             <?php else: ?>
                                 <div class="pc-grid">

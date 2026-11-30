@@ -4,13 +4,14 @@ require_once 'config/db.php';
 $pageTitle = 'CyberArena — Киберспортивное пространство 24/7';
 $pageDescription = 'Игровой компьютерный клуб в Тюмени: RTX 5060–5070Ti, мониторы до 360 Гц, онлайн-бронирование мест и турниры.';
 
-// 1. Загружаем игровые зоны из БД (с заглушкой, если базы пока нет)
+// 1. Загружаем игровые зоны из БД
 $zones = [];
 if (isset($pdo)) {
     try {
         $stmt = $pdo->query("SELECT id, name, specs, price_per_hour FROM zones ORDER BY price_per_hour ASC");
         $zones = $stmt->fetchAll();
     } catch (Throwable $e) {
+        error_log('Ошибка загрузки зон на главной: ' . $e->getMessage());
         $zones = [];
     }
 }
@@ -23,32 +24,33 @@ if (empty($zones)) {
     ];
 }
 
-// 2. Загружаем ближайшие турниры из data/schedule.xml (с заглушкой, пока XML не создан)
+// 2. Загружаем юудущие турниры из data/schedule.xml и сортируем по дате
 $tournaments = [];
 $xmlPath = __DIR__ . '/data/schedule.xml';
 if (file_exists($xmlPath)) {
+    libxml_use_internal_errors(true);
     $xml = simplexml_load_file($xmlPath);
     if ($xml && isset($xml->tournament)) {
+        $now = new DateTime();
         foreach ($xml->tournament as $t) {
-            $tournaments[] = [
-                'date' => (string)$t->date,
-                'game' => (string)$t->discipline,
-            ];
-            if (count($tournaments) >= 5) {
-                break;
+            $dateStr = trim((string)$t->date);
+            $timeStr = trim((string)$t->time);
+            $dt = DateTime::createFromFormat('d.m.Y H:i', "$dateStr $timeStr");
+
+            if ($dt && $dt >= $now){
+                $tournaments[] = [
+                    'timestamp' => $dt->getTimestamp(),
+                    'date' => $dateStr,
+                    'discipline' => (string)$t->discipline,
+                ];
             }
         }
+        usort($tournaments, function ($a, $b){
+            return $a['timestamp'] <=> $b['timestamp'];
+        });
+        $tournaments = array_slice($tournaments, 0, 5);
     }
-}
-
-if (empty($tournaments)) {
-    $tournaments = [
-        ['date' => '25.11.2026', 'game' => 'CS2'],
-        ['date' => '27.11.2026', 'game' => 'Dota 2'],
-        ['date' => '30.11.2026', 'game' => 'PUBG'],
-        ['date' => '03.12.2026', 'game' => 'VALORANT'],
-        ['date' => '09.12.2026', 'game' => 'Farming Simulator 25'],
-    ];
+    libxml_clear_errors();
 }
 
 require_once 'includes/header.php';
@@ -80,20 +82,23 @@ require_once 'includes/header.php';
     <div class="container">
         <h2 class="section-title mb-4">ИГРОВЫЕ ЗОНЫ</h2>
         <div class="row g-4">
-            <?php foreach ($zones as $zone): ?>
-                <div class="col-md-4">
-                    <div class="cyber-card zone-card text-center h-100 d-flex flex-column justify-content-between p-4">
-                        <div>
-                            <h3 class="zone-name mb-2"><?= htmlspecialchars($zone['name']) ?></h3>
-                            <p class="zone-specs mb-1"><?= htmlspecialchars($zone['specs']) ?></p>
-                            <p class="zone-price mb-4">от <?= (int)$zone['price_per_hour'] ?> ₽/час</p>
+                <?php foreach ($zones as $zone): ?>
+                    <div class="col-md-4">
+                        <div class="cyber-card zone-card text-center h-100 d-flex flex-column justify-content-between p-4">
+                            <div>
+                                <h3 class="zone-name mb-2"><?= htmlspecialchars($zone['name']) ?></h3>
+                                <p class="zone-specs mb-1"><?= htmlspecialchars($zone['specs']) ?></p>
+                                <p class="zone-price mb-4">от <?= (int)$zone['price_per_hour'] ?> ₽/час</p>
+                            </div>
+                            <a href="booking.php?zone_id=<?= (int)$zone['id'] ?>" class="btn btn-cyber-outline w-100">
+                                Выбрать
+                            </a>
                         </div>
-                        <a href="booking.php?zone_id=<?= (int)$zone['id'] ?>" class="btn btn-cyber-outline w-100">
-                            Выбрать
-                        </a>
                     </div>
-                </div>
-            <?php endforeach; ?>
+                <?php endforeach; ?>
+                <?php if(empty($zones)):?>
+                    <div class="cyber-card p-4 text-center text-secondary">Игровые зоны пока не добавлены</div>
+                <?php endif;?>
         </div>
     </div>
 </section>
@@ -106,12 +111,15 @@ require_once 'includes/header.php';
             <?php foreach ($tournaments as $item): ?>
                 <div class="tournament-row d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 px-4 py-3">
                     <div class="tournament-date"><?= htmlspecialchars($item['date']) ?></div>
-                    <div class="tournament-game text-md-center flex-grow-1"><?= htmlspecialchars($item['game']) ?></div>
+                    <div class="tournament-game text-md-center flex-grow-1"><?= htmlspecialchars($item['discipline']) ?></div>
                     <div>
                         <a href="schedule.php" class="btn btn-cyber-outline btn-sm px-4 w-100">Регистрация</a>
                     </div>
                 </div>
             <?php endforeach; ?>
+            <?php if(empty($tournaments)):?>
+                    <div class="cyber-card p-4 text-center text-secondary">Ближайших турниров не запланировано</div>
+                <?php endif;?>
         </div>
     </div>
 </section>

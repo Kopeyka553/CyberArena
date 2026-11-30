@@ -38,8 +38,8 @@
             <!-- Правая колонка: соцсети и контакты -->
             <div class="col-md-4 text-md-end">
                 <div class="d-flex justify-content-md-end gap-2 mb-3">
-                    <a href="#" class="social-icon social-vk" ><img src="assets/img/vk.png" alt=""></a>
-                    <a href="#" class="social-icon social-tg" ><img src="assets/img/tg.png" alt=""></a>
+                    <a href="https://vk.com/" class="social-icon social-vk" ><img src="assets/img/vk.png" alt=""></a>
+                    <a href="https://t.me/" class="social-icon social-tg" ><img src="assets/img/tg.png" alt=""></a>
                 </div>
                 <div class="footer-contacts d-flex flex-column gap-1">
                     <a href="tel:+79998887766">+7 999 888 77 66</a>
@@ -54,6 +54,5 @@
 <!-- jQuery + Bootstrap JS + кастомный JS -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="assets/js/main.js"></script>
 </body>
 </html>

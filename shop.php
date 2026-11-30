@@ -135,7 +135,7 @@ require_once 'includes/header.php';
         <!-- Сетка товаров -->
         <?php if (empty($products)): ?>
             <div class="cyber-card p-5 text-center text-secondary mb-5">
-                Товаров пока нет. Добавьте записи в таблицу <code>products</code> в phpMyAdmin.
+                Товаров пока нет.
             </div>
         <?php else: ?>
             <div class="row g-4 mb-5" id="productsGrid">
@@ -143,9 +143,13 @@ require_once 'includes/header.php';
                     <div class="col-md-6 col-lg-4 product-col" data-category="<?= htmlspecialchars($p['category']) ?>">
                         <div class="cyber-card product-card h-100 d-flex flex-column p-4 text-center">
                             <div class="product-img-wrap mb-3">
-                                <img src="<?= htmlspecialchars($p['image'] ?: 'assets/img/no-image.png') ?>"
-                                     alt="<?= htmlspecialchars($p['name']) ?>"
-                                     class="img-fluid">
+                                <?php if(!empty($p['image']) && file_exists(__DIR__ . "/" . $p['image'])):?>
+                                    <img src="<?= htmlspecialchars($p['image']) ?>"
+                                        alt="<?= htmlspecialchars($p['name']) ?>"
+                                        class="img-fluid">
+                                <?php else: ?>
+                                    <span class="text-secondary small">Нет фото</span>
+                                <?php endif; ?>
                             </div>
                             <h2 class="h6 fw-bold mb-1"><?= htmlspecialchars($p['name']) ?></h2>
                             <div class="text-secondary mb-3"><?= number_format($p['price'], 0, '.', ' ') ?> ₽</div>

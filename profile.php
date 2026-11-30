@@ -167,8 +167,8 @@ require_once 'includes/header.php';
                 </div>
             <?php endif; ?>
 
-            <!-- ИСТОРИЯ ЗАКАЗОВ -->
-            <h2 class="section-title text-center mb-4">ИСТОРИЯ ЗАКАЗОВ</h2>
+            <!-- ИСТОРИЯ БРОНИРОВАНИЙ -->
+            <h2 class="section-title text-center mb-4">ИСТОРИЯ БРОНИРОВАНИЙ</h2>
 
             <?php if (empty($historyBookings)): ?>
                 <div class="booking-item-card text-center py-4 text-secondary">
