@@ -5,8 +5,6 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-session_regenerate_id(true);
-
 // Если уже залогинен — кидаем сразу в профиль
 if (!empty($_SESSION['user_id'])) {
     header('Location: profile.php');
@@ -69,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stmt->execute([$login, $email, $phone, $passwordHash]);
 
         // Сразу авторизуем после регистрации
+        session_regenerate_id(true);
         $_SESSION['user_id'] = $pdo->lastInsertId();
         $_SESSION['login'] = $login;
         $_SESSION['role'] = 'user';

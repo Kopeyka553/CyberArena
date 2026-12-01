@@ -313,7 +313,6 @@ require_once 'includes/header.php';
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    // 1. Фильтрация карточек по категориям
     $('.shop-tab').on('click', function () {
         $('.shop-tab').removeClass('active');
         $(this).addClass('active');
@@ -325,7 +324,6 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // 2. jQuery AJAX-работа с корзиной с защитой от гонок и ошибок
     let cartRequest = null;
 
     function escapeHtml(str) {

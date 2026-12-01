@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Хост: localhost
--- Время создания: Дек 01 2026 г., 13:22
+-- Время создания: Дек 01 2026 г., 13:42
 -- Версия сервера: 13.1.2-MariaDB
 -- Версия PHP: 8.5.13
 
@@ -20,6 +20,9 @@ SET time_zone = "+00:00";
 --
 -- База данных: `cyberarena`
 --
+
+CREATE DATABASE IF NOT EXISTS `cyberarena` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE `cyberarena`;
 
 -- --------------------------------------------------------
 
@@ -207,7 +210,9 @@ CREATE TABLE `users` (
 --
 
 INSERT INTO `users` (`id`, `login`, `email`, `phone`, `password_hash`, `balance`, `role`, `created_at`) VALUES
-(2, 'Kopeyka', 'kopeyka@gmail.com', '79998887766', '$2y$12$E1wz1wc2/Q97/Lqnn5FBX.yJBq4JRzvsvOtstXmigRG53zQm/XIqW', 111794.12, 'admin', '2026-11-26 15:39:15');
+(2, 'Kopeyka', 'kopeyka@gmail.com', '79998887766', '$2y$12$E1wz1wc2/Q97/Lqnn5FBX.yJBq4JRzvsvOtstXmigRG53zQm/XIqW', 111794.12, 'admin', '2026-11-26 15:39:15'),
+(3, 'user', 'user@gmail.com', '78889996677', '$2y$12$dvWe10k14nVIX3SEop3V7OPZbx.iHMbvF2DoIv6NetXXEDtsu.tLC', 500.00, 'user', '2026-12-01 13:39:41'),
+(4, 'admin', 'admin@gmail.com', '79998886677', '$2y$12$UVe0I0l32c/yulzPxv3jX.xtW66IJ.s6D3ZLMqHjBmQGznzNkfI96', 500.00, 'admin', '2026-12-01 13:41:20');
 
 -- --------------------------------------------------------
 
@@ -349,7 +354,7 @@ ALTER TABLE `promo_uses`
 -- AUTO_INCREMENT для таблицы `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT для таблицы `zones`
@@ -362,10 +367,30 @@ ALTER TABLE `zones`
 --
 
 --
+-- Ограничения внешнего ключа таблицы `bookings`
+--
+ALTER TABLE `bookings`
+  ADD CONSTRAINT `fk_bookings_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`),
+  ADD CONSTRAINT `fk_bookings_zone` FOREIGN KEY (`zone_id`) REFERENCES `zones` (`id`);
+
+--
 -- Ограничения внешнего ключа таблицы `enrollments`
 --
 ALTER TABLE `enrollments`
   ADD CONSTRAINT `fk_enrollments_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
+
+--
+-- Ограничения внешнего ключа таблицы `orders`
+--
+ALTER TABLE `orders`
+  ADD CONSTRAINT `fk_orders_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`);
+
+--
+-- Ограничения внешнего ключа таблицы `order_items`
+--
+ALTER TABLE `order_items`
+  ADD CONSTRAINT `fk_order_items_order` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_order_items_product` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`);
 
 --
 -- Ограничения внешнего ключа таблицы `promo_uses`
