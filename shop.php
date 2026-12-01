@@ -5,6 +5,12 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+if (!verify_csrf()) {
+    http_response_code(403);
+    echo json_encode(['ok' => false, 'message' => 'Ошибка безопасности (CSRF). Обновите страницу.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
     $_SESSION['cart'] = [];
 }
