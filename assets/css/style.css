@@ -459,3 +459,23 @@ li{
     text-align: center;
     font-weight: 600;
 }
+
+.schedule-table {
+    --bs-table-bg: transparent;
+    --bs-table-hover-bg: rgba(161, 48, 242, 0.08);
+    border-color: var(--border-subtle);
+}
+
+.schedule-table thead th {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-purple);
+    padding: 0.9rem 1rem;
+}
+
+.schedule-table tbody td {
+    padding: 0.9rem 1rem;
+    border-color: var(--border-subtle);
+}

@@ -118,20 +118,27 @@ require_once 'includes/header.php';
                     Турнир: <strong class="text-white" id="modalTourTitle"></strong><br>
                     Дата: <span class="text-white" id="modalTourDate"></span>
                 </p>
-                <div id="tourRegSuccess" class="alert alert-success py-2 px-3 small d-none">
-                    Заявка принята! Ждём тебя в клубе за 30 минут до старта.
-                </div>
-                <form id="tourRegForm">
-                    <div class="mb-3">
-                        <label class="form-label cyber-label">Никнейм / Название команды</label>
-                        <input type="text" class="form-control cyber-input" value="<?= htmlspecialchars($_SESSION['login'] ?? '') ?>" required>
+
+                <div id="tourRegAlert" class="alert py-2 px-3 small d-none"></div>
+
+                <?php if (empty($_SESSION['user_id'])): ?>
+                    <div class="alert alert-warning py-2 px-3 small mb-0">
+                        Чтобы записаться на турнир, <a href="login.php" class="alert-link">войдите в аккаунт</a>.
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label cyber-label">Контакт (Telegram или телефон)</label>
-                        <input type="text" class="form-control cyber-input" placeholder="@username или +7..." required>
-                    </div>
-                    <button type="submit" class="btn btn-cyber w-100 py-2">Подтвердить участие</button>
-                </form>
+                <?php else: ?>
+                    <form id="tourRegForm">
+                        <input type="hidden" name="tournament_id" id="modalTourId">
+                        <div class="mb-3">
+                            <label class="form-label cyber-label">Никнейм / Название команды</label>
+                            <input type="text" name="team_name" class="form-control cyber-input" value="<?= htmlspecialchars($_SESSION['login'] ?? '') ?>" maxlength="100" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label cyber-label">Контакт (Telegram или телефон)</label>
+                            <input type="text" name="contact" class="form-control cyber-input" placeholder="@username или +7..." maxlength="100" required>
+                        </div>
+                        <button type="submit" class="btn btn-cyber w-100 py-2">Подтвердить участие</button>
+                    </form>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -158,62 +165,76 @@ require_once 'includes/header.php';
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-    const fDiscipline = document.getElementById('filterDiscipline');
-    const fDay        = document.getElementById('filterDay');
-    const fFormat     = document.getElementById('filterFormat');
-    const resetBtn    = document.getElementById('resetFilters');
-    const container   = document.getElementById('scheduleContainer');
+$(function () {
+    let currentRequest = null;
 
     function loadSchedule() {
-        const params = new URLSearchParams({
-            discipline: fDiscipline.value,
-            day: fDay.value,
-            format: fFormat.value
-        });
+        if (currentRequest && currentRequest.readyState !== 4) {
+            currentRequest.abort();
+        }
 
-        fetch('api/filter_schedule.php?' + params.toString())
-            .then(res => res.text())
-            .then(html => {
-                container.innerHTML = html;
-            })
-            .catch(() => {
-                container.innerHTML = '<div class="alert alert-danger small">Ошибка загрузки расписания.</div>';
-            });
+        currentRequest = $.ajax({
+            url: 'api/filter_schedule.php',
+            method: 'GET',
+            data: {
+                discipline: $('#filterDiscipline').val(),
+                day: $('#filterDay').val(),
+                format: $('#filterFormat').val()
+            },
+            dataType: 'html'
+        })
+        .done(function (html) {
+            $('#scheduleContainer').html(html);
+        })
+        .fail(function (jqXHR, textStatus) {
+            if (textStatus === 'abort') return;
+            $('#scheduleContainer').html(
+                '<div class="alert alert-danger small mb-0">Ошибка загрузки расписания. Попробуйте обновить страницу.</div>'
+            );
+        });
     }
 
-    fDiscipline.addEventListener('change', loadSchedule);
-    fDay.addEventListener('change', loadSchedule);
-    fFormat.addEventListener('change', loadSchedule);
+    $('#filterDiscipline, #filterDay, #filterFormat').on('change', loadSchedule);
 
-    resetBtn.addEventListener('click', () => {
-        fDiscipline.value = '';
-        fDay.value = '';
-        fFormat.value = '';
+    $('#resetFilters').on('click', function () {
+        $('#filterDiscipline, #filterDay, #filterFormat').val('');
         loadSchedule();
     });
 
-    // Делегирование клика по кнопке "Участвовать" (работает и после AJAX-обновления)
     const regModalEl = document.getElementById('tournamentRegModal');
     const regModal = new bootstrap.Modal(regModalEl);
-    const regForm = document.getElementById('tourRegForm');
-    const regSuccess = document.getElementById('tourRegSuccess');
 
-    container.addEventListener('click', (e) => {
-        const btn = e.target.closest('.js-register-tournament');
-        if (!btn) return;
-
-        document.getElementById('modalTourTitle').textContent = `${btn.dataset.title} (${btn.dataset.discipline})`;
-        document.getElementById('modalTourDate').textContent = btn.dataset.date;
-        regSuccess.classList.add('d-none');
-        regForm.classList.remove('d-none');
+    $('#scheduleContainer').on('click', '.js-register-tournament', function () {
+        const $btn = $(this);
+        $('#modalTourId').val($btn.data('id'));
+        $('#modalTourTitle').text($btn.data('title') + ' (' + $btn.data('discipline') + ')');
+        $('#modalTourDate').text($btn.data('date'));
+        $('#tourRegAlert').addClass('d-none').removeClass('alert-success alert-danger').text('');
+        $('#tourRegForm').removeClass('d-none');
         regModal.show();
     });
 
-    regForm.addEventListener('submit', (e) => {
+    $('#tourRegForm').on('submit', function (e) {
         e.preventDefault();
-        regForm.classList.add('d-none');
-        regSuccess.classList.remove('d-none');
+        const $form = $(this);
+        const $alert = $('#tourRegAlert');
+
+        $.ajax({
+            url: 'api/enroll.php',
+            method: 'POST',
+            data: $form.serialize(),
+            dataType: 'json'
+        })
+        .done(function (res) {
+            $alert.removeClass('d-none alert-danger').addClass('alert-success').text(res.message);
+            $form.addClass('d-none');
+        })
+        .fail(function (jqXHR) {
+            const msg = (jqXHR.responseJSON && jqXHR.responseJSON.message)
+                ? jqXHR.responseJSON.message
+                : 'Ошибка соединения с сервером.';
+            $alert.removeClass('d-none alert-success').addClass('alert-danger').text(msg);
+        });
     });
 });
 </script>

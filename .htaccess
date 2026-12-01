@@ -1,0 +1,2 @@
+RewriteEngine On
+RewriteRule ^(sql|data|backups|includes|config)/ - [F,L]

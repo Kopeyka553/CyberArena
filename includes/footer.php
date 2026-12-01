@@ -1,4 +1,16 @@
 </main>
+<?php
+$visitsFile = __DIR__ . '/../data/visits.json';
+$visitsCount = 1;
+if (file_exists($visitsFile)) {
+    $vData = json_decode(file_get_contents($visitsFile), true);
+    $visitsCount = (int)($vData['hits'] ?? 0) + 1;
+}
+@file_put_contents($visitsFile, json_encode(['hits' => $visitsCount]), LOCK_EX);
+?>
+<div class="small text-secondary mt-2" id="visitor-counter">
+    Просмотров сайта: <span class="text-white fw-semibold"><?= $visitsCount ?></span>
+</div>
 
 <footer class="site-footer py-5 mt-5">
     <div class="container">
@@ -53,6 +65,15 @@
 
 <!-- jQuery + Bootstrap JS + кастомный JS -->
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script>
+if (window.jQuery) {
+    $.ajaxSetup({
+        headers: {
+            'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
+        }
+    });
+}
+</script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
 </html>

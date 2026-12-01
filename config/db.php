@@ -18,5 +18,5 @@ try {
 } catch (PDOException $e) {
     error_log('DB error: ' . $e->getMessage());
     http_response_code(500);
-    die('Ошибка подключения к серверу. Попробуйте позже.')
+    die('Ошибка подключения к серверу. Попробуйте позже.');
 }

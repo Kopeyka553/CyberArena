@@ -9,11 +9,16 @@ if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
     $_SESSION['cart'] = [];
 }
 
+function formatMoney(float $amount): string
+{
+    return number_format($amount, 2, '.', ' ');
+}
+
 // Текущий пользователь
 $user = null;
 if (!empty($_SESSION['user_id'])) {
     $stmt = $pdo->prepare("SELECT id, login, balance FROM users WHERE id = ? LIMIT 1");
-    $stmt->execute([$_SESSION['user_id']]);
+    $stmt->execute([(int)$_SESSION['user_id']]);
     $user = $stmt->fetch();
 }
 
@@ -25,12 +30,16 @@ foreach ($products as $p) {
 }
 
 $errors = [];
-$success = '';
+$success = $_SESSION['shop_success'] ?? '';
+unset($_SESSION['shop_success']);
+
+$deliveryLocation = '';
+$comment = '';
 
 // Оформление заказа
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'checkout') {
-    $pcNumber = trim($_POST['pc_number'] ?? '');
-    $comment  = trim($_POST['comment'] ?? '');
+    $deliveryLocation = is_string($_POST['pc_number'] ?? null) ? trim($_POST['pc_number']) : '';
+    $comment          = is_string($_POST['comment'] ?? null) ? trim($_POST['comment']) : '';
 
     if (!$user) {
         $errors[] = 'Для оформления заказа и оплаты с баланса необходимо войти в аккаунт.';
@@ -38,81 +47,120 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'check
     if (empty($_SESSION['cart'])) {
         $errors[] = 'Корзина пуста. Добавьте хотя бы один товар.';
     }
-    if ($pcNumber === '') {
+    if ($deliveryLocation === '') {
         $errors[] = 'Укажите номер ПК, к которому принести заказ (или напишите «Стойка»).';
+    } elseif (mb_strlen($deliveryLocation) > 50) {
+        $errors[] = 'Поле «Номер ПК» не должно превышать 50 символов.';
+    }
+    if (mb_strlen($comment) > 500) {
+        $errors[] = 'Комментарий слишком длинный (максимум 500 символов).';
     }
 
     if (empty($errors)) {
-        $orderTotal = 0;
-        $orderItems = [];
+        try {
+            $pdo->beginTransaction();
 
-        foreach ($_SESSION['cart'] as $pid => $qty) {
-            if (!isset($productsById[$pid]) || $qty <= 0) continue;
-            $price = (float)$productsById[$pid]['price'];
-            $orderTotal += $price * $qty;
-            $orderItems[] = [
-                'product_id' => (int)$pid,
-                'quantity'   => (int)$qty,
-                'price'      => $price,
-            ];
-        }
+            // Перечитываем актуальные цены из БД внутри транзакции
+            $ids = array_keys($_SESSION['cart']);
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $stmtProd = $pdo->prepare("SELECT id, price FROM products WHERE id IN ($placeholders)");
+            $stmtProd->execute($ids);
 
-        if (empty($orderItems)) {
-            $errors[] = 'Товары из корзины больше недоступны.';
-        } elseif ((float)$user['balance'] < $orderTotal) {
-            $errors[] = 'Недостаточно средств на балансе. Пополните счёт в личном кабинете.';
-        } else {
-            try {
-                $pdo->beginTransaction();
-
-                // Списываем деньги с баланса
-                $stmt = $pdo->prepare("UPDATE users SET balance = balance - ? WHERE id = ?");
-                $stmt->execute([$orderTotal, $user['id']]);
-
-                // Создаём заказ
-                $stmt = $pdo->prepare("
-                    INSERT INTO orders (user_id, pc_number, comment, total_price, status)
-                    VALUES (?, ?, ?, ?, 'new')
-                ");
-                $stmt->execute([$user['id'], $pcNumber, $comment, $orderTotal]);
-                $orderId = (int)$pdo->lastInsertId();
-
-                // Записываем состав заказа
-                $stmtItem = $pdo->prepare("
-                    INSERT INTO order_items (order_id, product_id, quantity, price)
-                    VALUES (?, ?, ?, ?)
-                ");
-                foreach ($orderItems as $item) {
-                    $stmtItem->execute([$orderId, $item['product_id'], $item['quantity'], $item['price']]);
-                }
-
-                $pdo->commit();
-
-                $user['balance'] -= $orderTotal;
-                $_SESSION['cart'] = [];
-                $success = "Заказ №{$orderId} оформлен! Списано " . (int)$orderTotal . " ₽. Скоро принесём к ПК {$pcNumber}.";
-            } catch (PDOException $e) {
-                $pdo->rollBack();
-                $errors[] = 'Ошибка при оформлении заказа: ' . $e->getMessage();
+            $freshPrices = [];
+            foreach ($stmtProd->fetchAll() as $row) {
+                $freshPrices[(int)$row['id']] = (int)round((float)$row['price'] * 100);
             }
+
+            $orderKopecks = 0;
+            $orderItems = [];
+
+            foreach ($_SESSION['cart'] as $pid => $qty) {
+                $pid = (int)$pid;
+                $qty = (int)$qty;
+                if (!isset($freshPrices[$pid]) || $qty <= 0) {
+                    continue;
+                }
+                $unitKopecks = $freshPrices[$pid];
+                $orderKopecks += $unitKopecks * $qty;
+                $orderItems[] = [
+                    'product_id' => $pid,
+                    'quantity'   => $qty,
+                    'price'      => $unitKopecks / 100,
+                ];
+            }
+
+            if (empty($orderItems)) {
+                $pdo->rollBack();
+                $errors[] = 'Товары из корзины больше недоступны.';
+            } else {
+                $orderTotal = $orderKopecks / 100;
+
+                // Атомарно списываем средства только при достаточном остатке
+                $stmtBal = $pdo->prepare("UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?");
+                $stmtBal->execute([$orderTotal, (int)$user['id'], $orderTotal]);
+
+                if ($stmtBal->rowCount() === 0) {
+                    $pdo->rollBack();
+                    $errors[] = 'Недостаточно средств на балансе. Пополните счёт в личном кабинете.';
+                } else {
+                    $stmtOrder = $pdo->prepare("
+                        INSERT INTO orders (user_id, pc_number, comment, total_price, status)
+                        VALUES (?, ?, ?, ?, 'new')
+                    ");
+                    $stmtOrder->execute([(int)$user['id'], $deliveryLocation, $comment, $orderTotal]);
+                    $orderId = (int)$pdo->lastInsertId();
+
+                    $stmtItem = $pdo->prepare("
+                        INSERT INTO order_items (order_id, product_id, quantity, price)
+                        VALUES (?, ?, ?, ?)
+                    ");
+                    foreach ($orderItems as $item) {
+                        $stmtItem->execute([$orderId, $item['product_id'], $item['quantity'], $item['price']]);
+                    }
+
+                    $pdo->commit();
+
+                    $_SESSION['cart'] = [];
+                    $_SESSION['shop_success'] = "Заказ №{$orderId} оформлен! Списано " . formatMoney($orderTotal) . " ₽. Скоро принесём к месту: {$deliveryLocation}.";
+
+                    header('Location: shop.php#cartSection');
+                    exit;
+                }
+            }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            error_log('Checkout error: ' . $e->getMessage());
+            $errors[] = 'Ошибка при оформлении заказа. Попробуйте позже.';
         }
     }
 }
 
-// Собираем начальное состояние корзины для первого рендера
+// Собираем начальное состояние корзины для первого рендера (в копейках, как и в API)
 $cartItems = [];
-$cartTotal = 0;
+$cartKopecks = 0;
+
 foreach ($_SESSION['cart'] as $pid => $qty) {
-    if (!isset($productsById[$pid])) continue;
+    $pid = (int)$pid;
+    $qty = (int)$qty;
+    if (!isset($productsById[$pid]) || $qty <= 0) {
+        unset($_SESSION['cart'][$pid]);
+        continue;
+    }
     $p = $productsById[$pid];
-    $cartTotal += (float)$p['price'] * $qty;
+    $priceKopecks = (int)round((float)$p['price'] * 100);
+    $cartKopecks += $priceKopecks * $qty;
+
     $cartItems[] = [
-        'id'    => (int)$p['id'],
+        'id'    => $pid,
         'name'  => $p['name'],
-        'price' => (int)$p['price'],
-        'qty'   => (int)$qty,
+        'price' => $priceKopecks / 100,
+        'qty'   => $qty,
     ];
 }
+
+$cartTotal = $cartKopecks / 100;
 
 $pageTitle = 'Магазин — CyberArena';
 require_once 'includes/header.php';
@@ -143,16 +191,16 @@ require_once 'includes/header.php';
                     <div class="col-md-6 col-lg-4 product-col" data-category="<?= htmlspecialchars($p['category']) ?>">
                         <div class="cyber-card product-card h-100 d-flex flex-column p-4 text-center">
                             <div class="product-img-wrap mb-3">
-                                <?php if(!empty($p['image']) && file_exists(__DIR__ . "/" . $p['image'])):?>
+                                <?php if (!empty($p['image']) && file_exists(__DIR__ . '/' . $p['image'])): ?>
                                     <img src="<?= htmlspecialchars($p['image']) ?>"
-                                        alt="<?= htmlspecialchars($p['name']) ?>"
-                                        class="img-fluid">
+                                         alt="<?= htmlspecialchars($p['name']) ?>"
+                                         class="img-fluid">
                                 <?php else: ?>
                                     <span class="text-secondary small">Нет фото</span>
                                 <?php endif; ?>
                             </div>
                             <h2 class="h6 fw-bold mb-1"><?= htmlspecialchars($p['name']) ?></h2>
-                            <div class="text-secondary mb-3"><?= number_format($p['price'], 0, '.', ' ') ?> ₽</div>
+                            <div class="text-secondary mb-3"><?= formatMoney((float)$p['price']) ?> ₽</div>
                             <button type="button"
                                     class="btn btn-cyber-outline w-100 mt-auto js-add-to-cart"
                                     data-id="<?= (int)$p['id'] ?>">
@@ -167,6 +215,8 @@ require_once 'includes/header.php';
         <!-- Блок Корзины и Оформления -->
         <div class="cyber-card p-4 p-md-5" id="cartSection">
             <h2 class="text-center h3 fw-bold mb-4">Корзина</h2>
+
+            <div id="cartAjaxAlert" class="alert alert-danger py-2 px-3 small mb-4 d-none"></div>
 
             <?php if ($success): ?>
                 <div class="alert alert-success py-2 px-3 small mb-4">
@@ -198,7 +248,7 @@ require_once 'includes/header.php';
                                     <div class="cart-item-row d-flex align-items-center justify-content-between gap-2">
                                         <div class="fw-medium flex-grow-1"><?= htmlspecialchars($item['name']) ?></div>
                                         <div class="text-secondary text-nowrap me-2">
-                                            <?= number_format($item['price'], 0, '.', ' ') ?> ₽
+                                            <?= formatMoney($item['price']) ?> ₽
                                         </div>
                                         <div class="d-flex align-items-center gap-2">
                                             <button type="button" class="cart-qty-btn js-cart-action" data-action="dec" data-id="<?= $item['id'] ?>">−</button>
@@ -224,27 +274,29 @@ require_once 'includes/header.php';
                     <?php endif; ?>
 
                     <form method="POST" action="shop.php#cartSection">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="action" value="checkout">
 
                         <div class="mb-3">
                             <label for="pc_number" class="form-label cyber-label">Номер ПК</label>
                             <input type="text" id="pc_number" name="pc_number" class="form-control cyber-input"
-                                   placeholder="Например, ПК №14 или Стойка" required>
+                                   value="<?= htmlspecialchars($deliveryLocation) ?>"
+                                   placeholder="Например, ПК №14 или Стойка" maxlength="50" required>
                         </div>
 
                         <div class="mb-3">
                             <label for="comment" class="form-label cyber-label">Комментарий</label>
                             <textarea id="comment" name="comment" rows="3" class="form-control cyber-input"
-                                      placeholder="Пожелания к заказу (размер худи, вкус и т.д.)"></textarea>
+                                      maxlength="500" placeholder="Пожелания к заказу (размер худи, вкус и т.д.)"><?= htmlspecialchars($comment) ?></textarea>
                         </div>
 
                         <div class="d-flex justify-content-between align-items-center mb-3">
                             <div class="fs-5 fw-bold">
-                                Итого: <span id="cartTotal"><?= number_format($cartTotal, 0, '.', ' ') ?></span> ₽
+                                Итого: <span id="cartTotal"><?= formatMoney($cartTotal) ?></span> ₽
                             </div>
                             <?php if ($user): ?>
                                 <div class="small text-secondary">
-                                    Баланс: <?= number_format($user['balance'], 0, '.', ' ') ?> ₽
+                                    Баланс: <?= formatMoney((float)$user['balance']) ?> ₽
                                 </div>
                             <?php endif; ?>
                         </div>
@@ -260,101 +312,101 @@ require_once 'includes/header.php';
 </section>
 
 <script>
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', function () {
     // 1. Фильтрация карточек по категориям
-    const tabs = document.querySelectorAll('.shop-tab');
-    const productCols = document.querySelectorAll('.product-col');
+    $('.shop-tab').on('click', function () {
+        $('.shop-tab').removeClass('active');
+        $(this).addClass('active');
+        const cat = $(this).data('category');
 
-    tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            tabs.forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
-            const cat = tab.dataset.category;
-
-            productCols.forEach(col => {
-                col.style.display = (cat === 'all' || col.dataset.category === cat) ? '' : 'none';
-            });
+        $('.product-col').each(function () {
+            const match = (cat === 'all' || $(this).data('category') === cat);
+            $(this).toggle(match);
         });
     });
 
-    // 2. AJAX-работа с корзиной
-    const cartContainer = document.getElementById('cartItemsContainer');
-    const cartTotalEl   = document.getElementById('cartTotal');
+    // 2. jQuery AJAX-работа с корзиной с защитой от гонок и ошибок
+    let cartRequest = null;
 
-    function formatRub(num) {
-        return Number(num).toLocaleString('ru-RU');
+    function escapeHtml(str) {
+        return $('<div>').text(str).html();
     }
 
     function updateCart(action, productId) {
-        const body = new URLSearchParams({ action, product_id: productId });
+        if (cartRequest && cartRequest.readyState !== 4) {
+            cartRequest.abort();
+        }
 
-        fetch('api/cart_action.php', {
+        $('#cartAjaxAlert').addClass('d-none').text('');
+
+        cartRequest = $.ajax({
+            url: 'api/cart_action.php',
             method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: body.toString()
+            data: { action: action, product_id: productId },
+            dataType: 'json'
         })
-        .then(res => res.json())
-        .then(data => {
+        .done(function (data) {
+            if (!data || !data.ok) {
+                $('#cartAjaxAlert').removeClass('d-none').text((data && data.message) || 'Ошибка обновления корзины.');
+                return;
+            }
             renderCart(data);
+        })
+        .fail(function (jqXHR, textStatus) {
+            if (textStatus === 'abort') return;
+            const msg = (jqXHR.responseJSON && jqXHR.responseJSON.message)
+                ? jqXHR.responseJSON.message
+                : 'Ошибка соединения при обновлении корзины.';
+            $('#cartAjaxAlert').removeClass('d-none').text(msg);
         });
     }
 
     function renderCart(data) {
-        cartTotalEl.textContent = formatRub(data.totalPrice);
+        $('#cartTotal').text(data.totalFormatted);
 
-        // Обновляем бейдж в шапке
-        const shopNavLink = document.querySelector('a.nav-link[href="shop.php"]');
-        if (shopNavLink) {
-            let badge = shopNavLink.querySelector('.badge');
+        const $shopLink = $('a.nav-link[href="shop.php"]');
+        if ($shopLink.length) {
+            let $badge = $shopLink.find('.badge');
             if (data.totalCount > 0) {
-                if (!badge) {
-                    badge = document.createElement('span');
-                    badge.className = 'badge rounded-pill bg-danger ms-1';
-                    shopNavLink.appendChild(badge);
+                if (!$badge.length) {
+                    $badge = $('<span class="badge rounded-pill bg-danger ms-1"></span>').appendTo($shopLink);
                 }
-                badge.textContent = data.totalCount;
-            } else if (badge) {
-                badge.remove();
+                $badge.text(data.totalCount);
+            } else {
+                $badge.remove();
             }
         }
 
+        const $container = $('#cartItemsContainer');
         if (!data.items || data.items.length === 0) {
-            cartContainer.innerHTML = '<div class="text-center text-secondary py-5 small">Корзина пока пуста</div>';
+            $container.html('<div class="text-center text-secondary py-5 small">Корзина пока пуста</div>');
             return;
         }
 
-        const rows = data.items.map(item => `
-            <div class="cart-item-row d-flex align-items-center justify-content-between gap-2">
-                <div class="fw-medium flex-grow-1">${escapeHtml(item.name)}</div>
-                <div class="text-secondary text-nowrap me-2">${formatRub(item.price)} ₽</div>
-                <div class="d-flex align-items-center gap-2">
-                    <button type="button" class="cart-qty-btn js-cart-action" data-action="dec" data-id="${item.id}">−</button>
-                    <span class="cart-qty-val">${item.qty}</span>
-                    <button type="button" class="cart-qty-btn js-cart-action" data-action="inc" data-id="${item.id}">+</button>
-                    <button type="button" class="cart-qty-btn ms-1 js-cart-action" data-action="remove" data-id="${item.id}" title="Удалить">×</button>
+        const rows = data.items.map(function (item) {
+            return `
+                <div class="cart-item-row d-flex align-items-center justify-content-between gap-2">
+                    <div class="fw-medium flex-grow-1">${escapeHtml(item.name)}</div>
+                    <div class="text-secondary text-nowrap me-2">${escapeHtml(item.priceFormatted)} ₽</div>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="cart-qty-btn js-cart-action" data-action="dec" data-id="${item.id}">−</button>
+                        <span class="cart-qty-val">${item.qty}</span>
+                        <button type="button" class="cart-qty-btn js-cart-action" data-action="inc" data-id="${item.id}">+</button>
+                        <button type="button" class="cart-qty-btn ms-1 js-cart-action" data-action="remove" data-id="${item.id}" title="Удалить">×</button>
+                    </div>
                 </div>
-            </div>
-        `).join('');
+            `;
+        }).join('');
 
-        cartContainer.innerHTML = `<div class="d-flex flex-column gap-3">${rows}</div>`;
+        $container.html(`<div class="d-flex flex-column gap-3">${rows}</div>`);
     }
 
-    function escapeHtml(str) {
-        const div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
-    }
-
-    document.querySelectorAll('.js-add-to-cart').forEach(btn => {
-        btn.addEventListener('click', () => {
-            updateCart('add', btn.dataset.id);
-        });
+    $('.js-add-to-cart').on('click', function () {
+        updateCart('add', $(this).data('id'));
     });
 
-    cartContainer.addEventListener('click', (e) => {
-        const btn = e.target.closest('.js-cart-action');
-        if (!btn) return;
-        updateCart(btn.dataset.action, btn.dataset.id);
+    $('#cartItemsContainer').on('click', '.js-cart-action', function () {
+        updateCart($(this).data('action'), $(this).data('id'));
     });
 });
 </script>

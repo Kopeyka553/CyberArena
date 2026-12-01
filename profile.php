@@ -1,48 +1,80 @@
 <?php
 require_once 'config/db.php';
+require_once 'includes/csrf.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-// Закрываем страницу от неавторизованных
 if (empty($_SESSION['user_id'])) {
     header('Location: login.php');
     exit;
 }
 
 $userId = (int)$_SESSION['user_id'];
-$message = '';
-$messageType = 'success';
+$message = $_SESSION['profile_msg'] ?? '';
+$messageType = $_SESSION['profile_msg_type'] ?? 'success';
+unset($_SESSION['profile_msg'], $_SESSION['profile_msg_type']);
 
 // Обработка пополнения баланса / промокода
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+    if (!verify_csrf()) {
+        $_SESSION['profile_msg'] = 'Ошибка безопасности (CSRF). Попробуйте снова.';
+        $_SESSION['profile_msg_type'] = 'danger';
+        header('Location: profile.php');
+        exit;
+    }
+
     if ($_POST['action'] === 'topup') {
-        $amount = (float)($_POST['amount'] ?? 0);
+        $amount = is_scalar($_POST['amount'] ?? null) ? (float)$_POST['amount'] : 0;
         if ($amount >= 50 && $amount <= 50000) {
             $stmt = $pdo->prepare("UPDATE users SET balance = balance + ? WHERE id = ?");
             $stmt->execute([$amount, $userId]);
-            $message = "Баланс пополнен на " . (int)$amount . " ₽.";
+            $_SESSION['profile_msg'] = "Учебный баланс пополнен на " . number_format($amount, 2, '.', ' ') . " ₽.";
+            $_SESSION['profile_msg_type'] = 'success';
         } else {
-            $message = "Сумма пополнения должна быть от 50 до 50 000 ₽.";
-            $messageType = 'danger';
+            $_SESSION['profile_msg'] = "Сумма пополнения должна быть от 50 до 50 000 ₽.";
+            $_SESSION['profile_msg_type'] = 'danger';
         }
     } elseif ($_POST['action'] === 'promo') {
-        $code = strtoupper(trim($_POST['promo_code'] ?? ''));
+        $code = is_string($_POST['promo_code'] ?? null) ? strtoupper(trim($_POST['promo_code'])) : '';
         $promos = [
             'CYBER2026' => 300,
             'WELCOME'   => 200,
         ];
-        if (isset($promos[$code])) {
-            $bonus = $promos[$code];
-            $stmt = $pdo->prepare("UPDATE users SET balance = balance + ? WHERE id = ?");
-            $stmt->execute([$bonus, $userId]);
-            $message = "Промокод {$code} активирован! Начислено {$bonus} ₽.";
+        if (!isset($promos[$code])) {
+            $_SESSION['profile_msg'] = "Неверный или недействительный промокод.";
+            $_SESSION['profile_msg_type'] = 'danger';
         } else {
-            $message = "Неверный или недействительный промокод.";
-            $messageType = 'danger';
+            try {
+                $pdo->beginTransaction();
+                $stmtPromo = $pdo->prepare("INSERT INTO promo_uses (user_id, promo_code) VALUES (?, ?)");
+                $stmtPromo->execute([$userId, $code]);
+
+                $bonus = $promos[$code];
+                $stmtBal = $pdo->prepare("UPDATE users SET balance = balance + ? WHERE id = ?");
+                $stmtBal->execute([$bonus, $userId]);
+
+                $pdo->commit();
+                $_SESSION['profile_msg'] = "Промокод {$code} активирован! Начислено {$bonus} ₽.";
+                $_SESSION['profile_msg_type'] = 'success';
+            } catch (PDOException $e) {
+                if ($pdo->inTransaction()) {
+                    $pdo->rollBack();
+                }
+                if ($e->getCode() === '23000') {
+                    $_SESSION['profile_msg'] = "Вы уже активировали промокод {$code} ранее.";
+                } else {
+                    error_log('Promo error: ' . $e->getMessage());
+                    $_SESSION['profile_msg'] = "Ошибка при активации промокода.";
+                }
+                $_SESSION['profile_msg_type'] = 'danger';
+            }
         }
     }
+
+    header('Location: profile.php');
+    exit;
 }
 
 // Получаем актуальные данные пользователя
@@ -126,7 +158,10 @@ require_once 'includes/header.php';
                     <button type="button" class="btn btn-cyber btn-sm px-3 py-2" data-bs-toggle="modal" data-bs-target="#topupModal">
                         Пополнить баланс
                     </button>
-                    <a href="logout.php" class="btn btn-cyber-outline btn-sm px-3 py-2">Выйти</a>
+                    <form method="POST" action="logout.php" class="d-inline">
+                        <?= csrf_field() ?>
+                        <button type="submit" class="btn btn-cyber-outline btn-sm px-3 py-2">Выйти</button>
+                    </form>
                 </div>
             </div>
         </div>
@@ -205,6 +240,7 @@ require_once 'includes/header.php';
 
 <!-- Модалка пополнения баланса и промокода -->
 <div class="modal fade" id="topupModal" tabindex="-1" aria-hidden="true">
+    <?= csrf_field() ?>
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content cyber-card border-secondary">
             <div class="modal-header border-bottom border-secondary border-opacity-25">

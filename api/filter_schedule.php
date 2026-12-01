@@ -7,16 +7,30 @@ function renderScheduleHtml(string $discipline = '', string $day = '', string $f
     $xslPath = __DIR__ . '/../data/schedule.xsl';
 
     if (!file_exists($xmlPath) || !file_exists($xslPath)) {
-        return '<div class="booking-item-card text-center py-4 text-secondary">Файлы расписания не найдены.</div>';
+        return '<div class="alert alert-danger small mb-0">Файлы расписания не найдены.</div>';
     }
 
-    // Основной способ: нативный XSLTProcessor
+    libxml_use_internal_errors(true);
+
+    // Основной способ: XSLTProcessor (HTML-таблица)
     if (class_exists('XSLTProcessor')) {
         $xml = new DOMDocument();
-        $xml->load($xmlPath);
-
         $xsl = new DOMDocument();
-        $xsl->load($xslPath);
+
+        if (!$xml->load($xmlPath) || !$xsl->load($xslPath)) {
+            $errs = libxml_get_errors();
+            libxml_clear_errors();
+            error_log('XML/XSL load error: ' . ($errs[0]->message ?? 'unknown'));
+            return '<div class="alert alert-danger small mb-0">Ошибка чтения расписания. Проверьте структуру XML.</div>';
+        }
+
+        $xsdPath = __DIR__ . '/../data/schedule.xsd';
+        if (file_exists($xsdPath) && !$xml->schemaValidate($xsdPath)) {
+            $errs = libxml_get_errors();
+            libxml_clear_errors();
+            error_log('XSD validation error: ' . ($errs[0]->message ?? 'invalid schema'));
+            return '<div class="alert alert-danger small mb-0">Структура файла расписания повреждена (ошибка XSD).</div>';
+        }
 
         $proc = new XSLTProcessor();
         $proc->importStylesheet($xsl);
@@ -24,11 +38,24 @@ function renderScheduleHtml(string $discipline = '', string $day = '', string $f
         $proc->setParameter('', 'day', $day);
         $proc->setParameter('', 'format', $format);
 
-        return $proc->transformToXML($xml) ?: '';
+        $result = $proc->transformToXML($xml);
+        libxml_clear_errors();
+
+        if ($result === false) {
+            return '<div class="alert alert-danger small mb-0">Ошибка преобразования расписания.</div>';
+        }
+
+        return $result;
     }
 
-    // Запасной вариант на случай, если в php.ini не включено extension=xsl
+    // Запасной PHP-вывод списком (если расширение xsl отключено)
     $xml = simplexml_load_file($xmlPath);
+    if ($xml === false) {
+        libxml_clear_errors();
+        return '<div class="alert alert-danger small mb-0">Ошибка чтения файла расписания (повреждён XML).</div>';
+    }
+    libxml_clear_errors();
+
     $items = [];
     foreach ($xml->tournament as $t) {
         if ($discipline !== '' && (string)$t->discipline !== $discipline) continue;
@@ -46,7 +73,7 @@ function renderScheduleHtml(string $discipline = '', string $day = '', string $f
         $isOpen = ((string)$t->status === 'Открыта');
         $statusColor = $isOpen ? '#4ade80' : 'var(--text-muted)';
         $btn = $isOpen
-            ? '<button type="button" class="btn btn-cyber-outline btn-sm px-4 w-100 js-register-tournament" data-title="' . htmlspecialchars($t->title) . '" data-discipline="' . htmlspecialchars($t->discipline) . '" data-date="' . htmlspecialchars($t->date . ' ' . $t->time) . '">Участвовать</button>'
+            ? '<button type="button" class="btn btn-cyber-outline btn-sm px-4 w-100 js-register-tournament" data-id="' . htmlspecialchars((string)$t['id']) . '" data-title="' . htmlspecialchars($t->title) . '" data-discipline="' . htmlspecialchars($t->discipline) . '" data-date="' . htmlspecialchars($t->date . ' ' . $t->time) . '">Участвовать</button>'
             : '<button type="button" class="btn btn-cyber-outline btn-sm px-4 w-100" disabled>Скоро</button>';
 
         $html .= '
@@ -78,12 +105,11 @@ function renderScheduleHtml(string $discipline = '', string $day = '', string $f
     return $html;
 }
 
-// Если файл вызван напрямую через AJAX
 if (basename($_SERVER['PHP_SELF']) === 'filter_schedule.php') {
     header('Content-Type: text/html; charset=UTF-8');
-    $discipline = trim($_GET['discipline'] ?? '');
-    $day        = trim($_GET['day'] ?? '');
-    $format     = trim($_GET['format'] ?? '');
+    $discipline = is_string($_GET['discipline'] ?? null) ? trim($_GET['discipline']) : '';
+    $day        = is_string($_GET['day'] ?? null) ? trim($_GET['day']) : '';
+    $format     = is_string($_GET['format'] ?? null) ? trim($_GET['format']) : '';
     echo renderScheduleHtml($discipline, $day, $format);
     exit;
 }
