@@ -5,6 +5,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+session_regenerate_id(true);
+
 // Если уже залогинен — кидаем сразу в профиль
 if (!empty($_SESSION['user_id'])) {
     header('Location: profile.php');
@@ -17,9 +19,9 @@ $email = '';
 $phone = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $login = trim($_POST['login'] ?? '');
-    $email = trim($_POST['email'] ?? '');
-    $phone = trim($_POST['phone'] ?? '');
+    $login = is_string($_POST['login'] ?? null) ? trim($_POST['login']) : '';
+    $email = is_string($_POST['email'] ?? null) ? trim($_POST['email']) : '';
+    $phone = is_string($_POST['phone'] ?? null) ? trim($_POST['phone']) : '';
     $password = $_POST['password'] ?? '';
     $passwordConfirm = $_POST['password_confirm'] ?? '';
     $rulesAccepted = isset($_POST['rules']);
@@ -33,6 +35,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (empty($phone)) {
         $errors[] = 'Укажите номер телефона.';
+    }
+    if (!preg_match('/^\+?[0-9\s\-(\)]{7,20}$/', $phone) || mb_strlen($phone) > 20){
+        $errors[] = 'Введите корректный номер телефона (от 7 до 20 символов).';
     }
     if (mb_strlen($password) < 6) {
         $errors[] = 'Пароль должен быть не короче 6 символов.';

@@ -5,6 +5,8 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
+session_regenerate_id(true);
+
 if (!empty($_SESSION['user_id'])) {
     header('Location: profile.php');
     exit;
@@ -14,8 +16,8 @@ $error = '';
 $login = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $login = trim($_POST['login'] ?? '');
-    $password = $_POST['password'] ?? '';
+    $login = is_string($_POST['login'] ?? null) ? trim($_POST['login']) : '';
+    $password = is_string($_POST['password'] ?? null) ? trim($_POST['password']) : '';
 
     if (empty($login) || empty($password)) {
         $error = 'Заполните логин и пароль.';

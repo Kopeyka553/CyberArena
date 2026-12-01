@@ -11,6 +11,16 @@ if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'admin') {
     exit;
 }
 
+$stmt = $pdo->prepare("SELECT role FROM users WHERE id = ? LIMIT 1");
+$stmt->execute([$_SESSION['user_id']]);
+$currentRole = $stmt->fetchColumn();
+
+if ($currentRole !== 'admin'){
+    $_SESSION['role'] = $currentRole ?: 'user';
+    header('Location: index.php');
+    exit;
+}
+
 $xmlPath = __DIR__ . '/data/schedule.xml';
 $message = '';
 $messageType = 'success';
