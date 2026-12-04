@@ -1,14 +1,9 @@
 <?php
 require_once 'config/db.php';
+require_once 'includes/csrf.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
-}
-
-if (!verify_csrf()) {
-    http_response_code(403);
-    echo json_encode(['ok' => false, 'message' => 'Ошибка безопасности (CSRF). Обновите страницу.'], JSON_UNESCAPED_UNICODE);
-    exit;
 }
 
 if (!isset($_SESSION['cart']) || !is_array($_SESSION['cart'])) {
@@ -318,101 +313,108 @@ require_once 'includes/header.php';
 </section>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    $('.shop-tab').on('click', function () {
-        $('.shop-tab').removeClass('active');
-        $(this).addClass('active');
-        const cat = $(this).data('category');
-
-        $('.product-col').each(function () {
-            const match = (cat === 'all' || $(this).data('category') === cat);
-            $(this).toggle(match);
+    const CSRF_TOKEN = '<?= htmlspecialchars(csrf_token(), ENT_QUOTES, "UTF-8") ?>';
+    
+    document.addEventListener('DOMContentLoaded', function () {
+        $('.shop-tab').on('click', function () {
+            $('.shop-tab').removeClass('active');
+            $(this).addClass('active');
+            const cat = $(this).data('category');
+    
+            $('.product-col').each(function () {
+                const match = (cat === 'all' || $(this).data('category') === cat);
+                $(this).toggle(match);
+            });
         });
-    });
-
-    let cartRequest = null;
-
-    function escapeHtml(str) {
-        return $('<div>').text(str).html();
-    }
-
-    function updateCart(action, productId) {
-        if (cartRequest && cartRequest.readyState !== 4) {
-            cartRequest.abort();
+    
+        let cartRequest = null;
+    
+        function escapeHtml(str) {
+            return $('<div>').text(str).html();
         }
-
-        $('#cartAjaxAlert').addClass('d-none').text('');
-
-        cartRequest = $.ajax({
-            url: 'api/cart_action.php',
-            method: 'POST',
-            data: { action: action, product_id: productId },
-            dataType: 'json'
-        })
-        .done(function (data) {
-            if (!data || !data.ok) {
-                $('#cartAjaxAlert').removeClass('d-none').text((data && data.message) || 'Ошибка обновления корзины.');
+    
+        function updateCart(action, productId) {
+            if (cartRequest && cartRequest.readyState !== 4) {
+                cartRequest.abort();
+            }
+    
+            $('#cartAjaxAlert').addClass('d-none').text('');
+    
+            cartRequest = $.ajax({
+                url: 'api/cart_action.php',
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN },
+                data: {
+                    action: action,
+                    product_id: productId,
+                    csrf_token: CSRF_TOKEN
+                },
+                dataType: 'json'
+            })
+            .done(function (data) {
+                if (!data || !data.ok) {
+                    $('#cartAjaxAlert').removeClass('d-none').text((data && data.message) || 'Ошибка обновления корзины.');
+                    return;
+                }
+                renderCart(data);
+            })
+            .fail(function (jqXHR, textStatus) {
+                if (textStatus === 'abort') return;
+                const msg = (jqXHR.responseJSON && jqXHR.responseJSON.message)
+                    ? jqXHR.responseJSON.message
+                    : 'Ошибка соединения при обновлении корзины.';
+                $('#cartAjaxAlert').removeClass('d-none').text(msg);
+            });
+        }
+    
+        function renderCart(data) {
+            $('#cartTotal').text(data.totalFormatted);
+    
+            const $shopLink = $('a.nav-link[href="shop.php"]');
+            if ($shopLink.length) {
+                let $badge = $shopLink.find('.badge');
+                if (data.totalCount > 0) {
+                    if (!$badge.length) {
+                        $badge = $('<span class="badge rounded-pill bg-danger ms-1"></span>').appendTo($shopLink);
+                    }
+                    $badge.text(data.totalCount);
+                } else {
+                    $badge.remove();
+                }
+            }
+    
+            const $container = $('#cartItemsContainer');
+            if (!data.items || data.items.length === 0) {
+                $container.html('<div class="text-center text-secondary py-5 small">Корзина пока пуста</div>');
                 return;
             }
-            renderCart(data);
-        })
-        .fail(function (jqXHR, textStatus) {
-            if (textStatus === 'abort') return;
-            const msg = (jqXHR.responseJSON && jqXHR.responseJSON.message)
-                ? jqXHR.responseJSON.message
-                : 'Ошибка соединения при обновлении корзины.';
-            $('#cartAjaxAlert').removeClass('d-none').text(msg);
-        });
-    }
-
-    function renderCart(data) {
-        $('#cartTotal').text(data.totalFormatted);
-
-        const $shopLink = $('a.nav-link[href="shop.php"]');
-        if ($shopLink.length) {
-            let $badge = $shopLink.find('.badge');
-            if (data.totalCount > 0) {
-                if (!$badge.length) {
-                    $badge = $('<span class="badge rounded-pill bg-danger ms-1"></span>').appendTo($shopLink);
-                }
-                $badge.text(data.totalCount);
-            } else {
-                $badge.remove();
-            }
-        }
-
-        const $container = $('#cartItemsContainer');
-        if (!data.items || data.items.length === 0) {
-            $container.html('<div class="text-center text-secondary py-5 small">Корзина пока пуста</div>');
-            return;
-        }
-
-        const rows = data.items.map(function (item) {
-            return `
-                <div class="cart-item-row d-flex align-items-center justify-content-between gap-2">
-                    <div class="fw-medium flex-grow-1">${escapeHtml(item.name)}</div>
-                    <div class="text-secondary text-nowrap me-2">${escapeHtml(item.priceFormatted)} ₽</div>
-                    <div class="d-flex align-items-center gap-2">
-                        <button type="button" class="cart-qty-btn js-cart-action" data-action="dec" data-id="${item.id}">−</button>
-                        <span class="cart-qty-val">${item.qty}</span>
-                        <button type="button" class="cart-qty-btn js-cart-action" data-action="inc" data-id="${item.id}">+</button>
-                        <button type="button" class="cart-qty-btn ms-1 js-cart-action" data-action="remove" data-id="${item.id}" title="Удалить">×</button>
+    
+            const rows = data.items.map(function (item) {
+                return `
+                    <div class="cart-item-row d-flex align-items-center justify-content-between gap-2">
+                        <div class="fw-medium flex-grow-1">${escapeHtml(item.name)}</div>
+                        <div class="text-secondary text-nowrap me-2">${escapeHtml(item.priceFormatted)} ₽</div>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" class="cart-qty-btn js-cart-action" data-action="dec" data-id="${item.id}">−</button>
+                            <span class="cart-qty-val">${item.qty}</span>
+                            <button type="button" class="cart-qty-btn js-cart-action" data-action="inc" data-id="${item.id}">+</button>
+                            <button type="button" class="cart-qty-btn ms-1 js-cart-action" data-action="remove" data-id="${item.id}" title="Удалить">×</button>
+                        </div>
                     </div>
-                </div>
-            `;
-        }).join('');
-
-        $container.html(`<div class="d-flex flex-column gap-3">${rows}</div>`);
-    }
-
-    $('.js-add-to-cart').on('click', function () {
-        updateCart('add', $(this).data('id'));
+                `;
+            }).join('');
+    
+            $container.html(`<div class="d-flex flex-column gap-3">${rows}</div>`);
+        }
+    
+        $('.js-add-to-cart').on('click', function () {
+            updateCart('add', $(this).data('id'));
+        });
+    
+        $('#cartItemsContainer').on('click', '.js-cart-action', function () {
+            updateCart($(this).data('action'), $(this).data('id'));
+        });
     });
-
-    $('#cartItemsContainer').on('click', '.js-cart-action', function () {
-        updateCart($(this).data('action'), $(this).data('id'));
-    });
-});
 </script>
 
 <?php require_once 'includes/footer.php'; ?>
